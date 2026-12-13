@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas Dream – Banzragch Shine</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#102b35;color:#fff;font-family:Georgia,serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+header{display:flex;justify-content:space-between;padding:20px;gap:12px}
+.panel{background:#102b35d9;border:1px solid #e8c98c66;border-radius:15px;padding:12px 17px;box-shadow:0 5px 25px #0005}
+h1{font-size:20px;color:#ffe0a2;margin:0 0 5px}
+small{font:12px Arial;color:#d4e5e8}
+#count{font: bold 19px Arial;color:#ffe0a2}
+#message{position:absolute;bottom:85px;left:50%;transform:translateX(-50%);background:#102b35e8;border:1px solid #e8c98c;border-radius:12px;padding:12px 20px;font:14px Arial;white-space:nowrap;opacity:0;transition:.3s}
+#help{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font:12px Arial;color:#e5edf0;background:#102b35bb;padding:10px 16px;border-radius:30px;white-space:nowrap}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#071c2bd9,#0d293deF);z-index:5}
+.card{width:min(500px,90vw);text-align:center;padding:35px 25px;background:linear-gradient(145deg,#174453,#102b3c);border:1px solid #e8c98c88;border-radius:25px;box-shadow:0 25px 80px #0009}
+.tree{font-size:58px}
+h2{font-size:34px;color:#ffe0a2;font-weight:normal;margin:8px}
+.card p{font:15px/1.7 Arial;color:#d7e8eb}
+button{border:0;border-radius:30px;background:linear-gradient(135deg,#ffe4a8,#d9a85d);padding:14px 28px;font-weight:bold;font-size:15px;color:#30251a;cursor:pointer}
+.credit{margin-top:22px;color:#b8d2d6;font:12px Arial}
+@media(max-width:600px){header{padding:10px}.panel{padding:9px 11px}h1{font-size:15px}#help{font-size:10px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+<header>
+<div class="panel"><h1>❄ CHRISTMAS DREAM</h1><small>Karácsonyi kaland</small></div>
+<div class="panel"><small>Összegyűjtött ajándékok</small><div id="count">🎁 0 / 8</div></div>
+</header>
+<div id="message"></div>
+<div id="help">WASD vagy nyilak – mozgás · Gyűjtsd össze mind a 8 ajándékot!</div>
+</div>
+<div id="start">
+<div class="card">
+<div class="tree">🎄</div>
+<h2>Christmas Dream</h2>
+<p>Fedezd fel a hófödte karácsonyi falut, keresd meg az elrejtett ajándékokat, és éld át az ünnep varázsát!</p>
+<button id="play">JÁTÉK INDÍTÁSA</button>
+<div class="credit">Készítette: <b>Banzragch Shine</b></div>
+</div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,scale=1;
+function resize(){W=canvas.width=innerWidth*devicePixelRatio;H=canvas.height=innerHeight*devicePixelRatio;scale=devicePixelRatio;ctx.setTransform(scale,0,0,scale,0,0);W=innerWidth;H=innerHeight}
+addEventListener('resize',resize);resize();
+const world={w:1500,h:1100};
+const player={x:750,y:550,speed:3.2};
+let keys={},started=false,won=false,collected=0,last=0;
+const gifts=[
+[260,240],[520,180],[1050,250],[1280,480],
+[300,720],[650,880],[1050,790],[1320,930]
+];
+const trees=[
+[160,180],[390,130],[720,150],[950,130],[1250,180],[1400,350],
+[130,500],[380,480],[1120,510],[1430,700],[170,900],[480,1030],
+[850,1010],[1190,1030],[1390,1030],[600,350],[850,700]
+];
+const houses=[
+[620,330,1],[1040,570,0],[470,760,2]
+];
+let snow=Array.from({length:170},()=>({x:Math.random()*1600,y:Math.random()*1100,r:Math.random()*2+0.7,v:Math.random()*1.1+.4}));
+function say(t){let m=document.getElementById('message');m.textContent=t;m.style.opacity=1;clearTimeout(say.timer);say.timer=setTimeout(()=>m.style.opacity=0,2300)}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawTree(x,y){
+ctx.save();ctx.translate(x,y);
+ctx.fillStyle='#594331';ctx.fillRect(-6,-2,12,35);
+for(let i=0;i<3;i++){let yy=-i*25;ctx.beginPath();ctx.moveTo(0,yy-65);ctx.lineTo(-43,yy+12);ctx.lineTo(43,yy+12);ctx.closePath();ctx.fillStyle=['#155343','#17634b','#1c7052'][i];ctx.fill();ctx.strokeStyle='#d9f0e9';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-25,yy+3);ctx.lineTo(0,yy-49);ctx.lineTo(25,yy+3);ctx.stroke()}
+for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(Math.sin(i*8)*25,-25-(i%3)*22,3.2,0,Math.PI*2);ctx.fillStyle=['#e6b85f','#bd4242','#f4e4b2'][i%3];ctx.fill()}
+ctx.restore()
+}
+function drawHouse(x,y,type){
+ctx.save();ctx.translate(x,y);
+ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(0,20,78,25,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=type===1?'#8b5140':'#b16e4d';ctx.fillRect(-58,-65,116,85);
+ctx.fillStyle='#e6d9c5';ctx.fillRect(-58,-65,116,9);
+ctx.fillStyle=type===2?'#314f67':'#693b38';
+ctx.beginPath();ctx.moveTo(-73,-65);ctx.lineTo(0,-125);ctx.lineTo(73,-65);ctx.closePath();ctx.fill();
+ctx.strokeStyle='#f5eee2';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-65,-69);ctx.lineTo(0,-125);ctx.lineTo(65,-69);ctx.stroke();
+ctx.fillStyle='#ffd58a';ctx.shadowColor='#ffbf5d';ctx.shadowBlur=22;
+ctx.fillRect(-42,-47,24,28);ctx.fillRect(19,-47,24,28);ctx.shadowBlur=0;
+ctx.fillStyle='#583b31';ctx.fillRect(-10,-40,21,60);
+ctx.fillStyle='#f2dcae';ctx.beginPath();ctx.arc(5,-15,2,0,7);ctx.fill();
+ctx.fillStyle='#b8d5d9';ctx.fillRect(38,-118,13,35);
+ctx.restore()
+}
+function drawGift(x,y){
+ctx.save();ctx.translate(x,y);
+ctx.fillStyle='#0003';ctx.beginPath();ctx.ellipse(0,7,15,6,0,0,7);ctx.fill();
+ctx.fillStyle='#bd4242';roundRect(-12,-16,24,21,3);
+ctx.fillStyle='#f4d28c';ctx.fillRect(-3,-16,6,21);ctx.fillRect(-12,-9,24,5);
+ctx.strokeStyle='#f4d28c';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(-4,-18,5,4,-.5,0,7);ctx.ellipse(4,-18,5,4,.5,0,7);ctx.stroke();
+ctx.restore()
+}
+function drawPlayer(){
+ctx.save();ctx.translate(player.x,player.y);
+ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(0,8,15,7,0,0,7);ctx.fill();
+ctx.fillStyle='#263e58';roundRect(-11,-22,22,29,7);
+ctx.fillStyle='#e8b99a';ctx.beginPath();ctx.arc(0,-29,10,0,7);ctx.fill();
+ctx.fillStyle='#a92f38';ctx.beginPath();ctx.moveTo(-11,-34);ctx.lineTo(0,-55);ctx.lineTo(12,-34);ctx.closePath();ctx.fill();
+ctx.fillStyle='#fff0d6';ctx.fillRect(-11,-35,22,4);ctx.beginPath();ctx.arc(0,-55,4,0,7);ctx.fill();
+ctx.restore()
+}
+function draw(){
+ctx.clearRect(0,0,W,H);
+let camX=Math.max(0,Math.min(world.w-W,player.x-W/2));
+let camY=Math.max(0,Math.min(world.h-H,player.y-H/2));
+ctx.save();ctx.translate(-camX,-camY);
+let g=ctx.createLinearGradient(0,0,0,world.h);g.addColorStop(0,'#d9e8e8');g.addColorStop(1,'#b8d0d5');ctx.fillStyle=g;ctx.fillRect(0,0,world.w,world.h);
+// snowy paths
+ctx.fillStyle='#edf3ee';roundRect(570,0,350,world.h,100);roundRect(0,440,world.w,240,100);
+ctx.fillStyle='#dce9e8';for(let i=0;i<45;i++){let x=(i*173)%world.w,y=(i*239)%world.h;ctx.beginPath();ctx.ellipse(x,y,18,6,-.3,0,7);ctx.fill()}
+// warm village lights
+for(let i=0;i<18;i++){let x=80+i*79,y=410+Math.sin(i*2)*22;ctx.fillStyle=i%2?'#e4b96c':'#b44b4b';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill() }
+houses.forEach(h=>drawHouse(...h));
+trees.forEach(t=>drawTree(...t));
+gifts.forEach((p,i)=>{if(!p[2])drawGift(p[0],p[1])});
+drawPlayer();
+ctx.restore();
+// snowfall overlay
+ctx.fillStyle='#fff';snow.forEach(s=>{ctx.globalAlpha=.35+s.r*.15;ctx.beginPath();ctx.arc(s.x/W*W,s.y/H*H,s.r,0,7);ctx.fill()});ctx.globalAlpha=1;
+}
+function update(dt){
+if(!started)return;
+let dx=0,dy=0;
+if(keys.w||keys.ArrowUp)dy--;if(keys.s||keys.ArrowDown)dy++;
+if(keys.a||keys.ArrowLeft)dx--;if(keys.d||keys.ArrowRight)dx++;
+if(dx||dy){let l=Math.hypot(dx,dy);player.x+=dx/l*player.speed*dt;player.y+=dy/l*player.speed*dt}
+player.x=Math.max(30,Math.min(world.w-30,player.x));player.y=Math.max(30,Math.min(world.h-30,player.y));
+gifts.forEach(p=>{if(!p[2]&&Math.hypot(player.x-p[0],player.y-p[1])<35){p[2]=true;collected++;document.getElementById('count').textContent='🎁 '+collected+' / 8';say('🎁 Találtál egy ajándékot!');if(collected===8){won=true;say('✨ Minden ajándékot megtaláltál! Boldog karácsonyt!')}}});
+snow.forEach(s=>{s.y+=s.v*dt*.04;s.x+=Math.sin(s.y*.02)*.3;if(s.y>H){s.y=0;s.x=Math.random()*W}});
+}
+function loop(t){let dt=Math.min(32,t-last||16);last=t;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+addEventListener('keydown',e=>{keys[e.key]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key]=false);
+document.getElementById('play').onclick=()=>{started=true;document.getElementById('start').style.display='none';say('❄ Indulhat a karácsonyi kaland!')};
+</script>
+</body>
+</html>
